@@ -3,288 +3,57 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Interactive Hilbert Curve Pixel Reordering + Math HUD</title>
+  <meta
+    name="description"
+    content="An interactive WebGL2 visualization of the exact discrete mapping between raster order and Hilbert order."
+  />
+  <meta name="author" content="YIN Renlong" />
+  <meta name="theme-color" content="#303030" />
 
-  <style>
-    :root {
-      --box: 256px;
-      --gap: 10px;
-      --label-h: 24px;
-      --bg: #303030;
-      --yellow: #fff200;
-    }
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Interactive Hilbert Curve Explorer" />
+  <meta
+    property="og:description"
+    content="Explore the reversible mapping between a 256 × 256 raster and its Hilbert reordering."
+  />
+  <meta
+    property="og:url"
+    content="https://yin-renlong.github.io/interactive-hilbert/"
+  />
 
-    * {
-      box-sizing: border-box;
-    }
+  <link
+    rel="canonical"
+    href="https://yin-renlong.github.io/interactive-hilbert/"
+  />
+  <title>Interactive Hilbert Curve Explorer</title>
 
-    html,
-    body {
-      margin: 0;
-      min-height: 100%;
-      background: var(--bg);
-    }
-
-    body {
-      min-height: 100vh;
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      color: #eee;
-      user-select: none;
-      overflow: auto;
-    }
-
-    #app {
-      width: 100%;
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 28px;
-      padding: 24px;
-    }
-
-    #stage {
-      position: relative;
-      width: var(--box);
-      flex: 0 0 var(--box);
-      display: grid;
-      grid-template-rows:
-        var(--box)
-        var(--label-h)
-        var(--label-h)
-        var(--box);
-      row-gap: var(--gap);
-      justify-items: center;
-      align-items: center;
-    }
-
-    #gl {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      z-index: 0;
-      pointer-events: none;
-      image-rendering: pixelated;
-      image-rendering: crisp-edges;
-    }
-
-    .slot {
-      position: relative;
-      z-index: 1;
-      width: var(--box);
-      height: var(--box);
-      outline: 1px solid rgba(255, 255, 255, 0.22);
-      pointer-events: auto;
-      touch-action: none;
-    }
-
-    .slot:hover {
-      outline-color: rgba(255, 242, 0, 0.65);
-    }
-
-    .slot:active {
-      outline-color: rgba(255, 242, 0, 0.95);
-    }
-
-    #topSlot {
-      cursor: crosshair;
-    }
-
-    #bottomSlot {
-      cursor: ns-resize;
-    }
-
-    .marker {
-      position: absolute;
-      z-index: 5;
-      left: 0;
-      top: 0;
-      width: 11px;
-      height: 11px;
-      border: 2px solid var(--yellow);
-      border-radius: 999px;
-      transform: translate(-50%, -50%);
-      box-shadow:
-        0 0 0 1px rgba(0, 0, 0, 0.85),
-        0 0 10px rgba(255, 242, 0, 0.85);
-      pointer-events: none;
-      display: none;
-    }
-
-    .marker::before,
-    .marker::after {
-      content: "";
-      position: absolute;
-      background: var(--yellow);
-      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.65);
-    }
-
-    .marker::before {
-      width: 1px;
-      height: 19px;
-      left: 50%;
-      top: 50%;
-      transform: translate(-50%, -50%);
-    }
-
-    .marker::after {
-      width: 19px;
-      height: 1px;
-      left: 50%;
-      top: 50%;
-      transform: translate(-50%, -50%);
-    }
-
-    .label {
-      position: relative;
-      z-index: 1;
-      height: var(--label-h);
-      line-height: var(--label-h);
-      text-align: center;
-      font-size: 16px;
-      font-weight: 600;
-      white-space: nowrap;
-      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
-      pointer-events: none;
-    }
-
-    .hot {
-      color: var(--yellow);
-      font-weight: 800;
-    }
-
-    #hud {
-      width: 390px;
-      max-width: calc(100vw - 48px);
-      background: rgba(15, 15, 15, 0.84);
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      border-radius: 16px;
-      padding: 14px 16px 16px;
-      box-shadow:
-        0 18px 60px rgba(0, 0, 0, 0.42),
-        inset 0 1px 0 rgba(255, 255, 255, 0.08);
-      backdrop-filter: blur(10px);
-      font-size: 12px;
-      line-height: 1.35;
-    }
-
-    .hud-title {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 12px;
-      margin-bottom: 8px;
-    }
-
-    .hud-title strong {
-      color: var(--yellow);
-      font-size: 19px;
-      letter-spacing: 0.02em;
-    }
-
-    .hud-title span {
-      color: #aaa;
-      font-size: 11px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    }
-
-    .hud-help {
-      color: #bdbdbd;
-      margin-bottom: 10px;
-    }
-
-    .hud-section {
-      margin-top: 12px;
-      padding-top: 10px;
-      border-top: 1px solid rgba(255, 255, 255, 0.13);
-    }
-
-    .section-title {
-      margin-bottom: 6px;
-      color: #fff;
-      font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      font-size: 11px;
-    }
-
-    .kv {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      margin: 4px 0;
-    }
-
-    .kv span {
-      color: #aaa;
-    }
-
-    .kv b {
-      color: #fff;
-      font-weight: 700;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      text-align: right;
-    }
-
-    .bar {
-      height: 8px;
-      background: rgba(0, 0, 0, 0.55);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      border-radius: 999px;
-      overflow: hidden;
-      margin: 7px 0 5px;
-    }
-
-    .bar i {
-      display: block;
-      height: 100%;
-      width: 50%;
-      background: var(--yellow);
-    }
-
-    .formula,
-    #hudPick {
-      margin: 0;
-      padding: 8px 9px;
-      background: rgba(0, 0, 0, 0.42);
-      border: 1px solid rgba(255, 255, 255, 0.11);
-      border-radius: 10px;
-      color: #ddd;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      white-space: pre-wrap;
-      tab-size: 2;
-    }
-
-    .formula .y {
-      color: var(--yellow);
-    }
-
-    .swatch {
-      display: inline-block;
-      width: 11px;
-      height: 11px;
-      margin-right: 6px;
-      vertical-align: -1px;
-      border: 1px solid rgba(255, 255, 255, 0.5);
-      background: transparent;
-    }
-
-    @media (max-width: 760px) {
-      #app {
-        flex-direction: column;
-        min-height: auto;
-      }
-
-      #hud {
-        width: min(390px, 100%);
-      }
-    }
-  </style>
+  <link rel="stylesheet" href="assets/css/styles.css">
 </head>
 
 <body>
+
+  <!-- BEGIN PROFESSIONAL SITE HEADER -->
+  <header class="site-header">
+    <div>
+      <p class="site-kicker">WebGL2 · Discrete geometry</p>
+      <h1>Interactive Hilbert Curve Explorer</h1>
+      <p class="site-introduction">
+        Inspect the exact, reversible correspondence between raster order and
+        Hilbert order across 65,536 pixels.
+      </p>
+    </div>
+
+    <a
+      class="source-link"
+      href="https://github.com/YIN-Renlong/interactive-hilbert"
+      target="_blank"
+      rel="noreferrer"
+    >
+      View source <span aria-hidden="true">↗</span>
+    </a>
+  </header>
+  <!-- END PROFESSIONAL SITE HEADER -->
+
   <div id="app">
     <div id="stage">
       <canvas id="gl" aria-hidden="true"></canvas>
@@ -308,10 +77,39 @@
       <div
         id="bottomSlot"
         class="slot"
-        title="Drag vertically to set the Raster block height. Double-click or press Space to resume animation."
+        role="slider"
+        tabindex="0"
+        aria-label="Raster block height"
+        aria-valuemin="0"
+        aria-valuemax="256"
+        aria-valuenow="128"
+        aria-valuetext="128 of 256 pixels"
+        aria-orientation="vertical"
+        title="Drag vertically or use the arrow keys to set the Raster block height."
       >
         <div id="bottomMarker" class="marker"></div>
       </div>
+
+      <!-- BEGIN HILBERT CONTROLS -->
+      <div class="visual-controls" aria-label="Animation controls">
+        <button
+          id="motionButton"
+          class="control-button control-button-primary"
+          type="button"
+          aria-pressed="true"
+        >
+          Pause animation
+        </button>
+
+        <button
+          id="halfButton"
+          class="control-button"
+          type="button"
+        >
+          Set height to 50%
+        </button>
+      </div>
+      <!-- END HILBERT CONTROLS -->
     </div>
 
     <aside id="hud" aria-label="Math HUD">
@@ -331,7 +129,7 @@
 
         <div class="kv">
           <span>mode</span>
-          <b id="hudMode">—</b>
+          <b id="hudMode" aria-live="polite">—</b>
         </div>
 
         <div class="kv">
@@ -390,700 +188,21 @@ Therefore:
     </aside>
   </div>
 
-  <script>
-    (() => {
-      "use strict";
+  <script src="assets/js/main.js" defer></script>
+
+  <!-- BEGIN PROFESSIONAL SITE FOOTER -->
+  <footer class="site-footer">
+    <p>
+      A dependency-free WebGL2 experiment by
+      <a href="https://github.com/YIN-Renlong">YIN Renlong</a>.
+    </p>
+
+    <p>
+      The finite grid mapping is bijective; the continuous Hilbert limit curve
+      is a different mathematical object.
+    </p>
+  </footer>
+  <!-- END PROFESSIONAL SITE FOOTER -->
 
-      const N = 256;
-      const PIXELS = N * N;
-
-      const stage = document.getElementById("stage");
-      const canvas = document.getElementById("gl");
-      const topSlot = document.getElementById("topSlot");
-      const bottomSlot = document.getElementById("bottomSlot");
-      const topMarker = document.getElementById("topMarker");
-      const bottomMarker = document.getElementById("bottomMarker");
-
-      const hud = {
-        mode: document.getElementById("hudMode"),
-        height: document.getElementById("hudHeight"),
-        bar: document.getElementById("hudBar"),
-        white: document.getElementById("hudWhite"),
-        anim: document.getElementById("hudAnim"),
-        pick: document.getElementById("hudPick"),
-        selectedColor: document.getElementById("hudSelectedColor"),
-        swatch: document.getElementById("hudSwatch")
-      };
-
-      const gl = canvas.getContext("webgl2", {
-        alpha: true,
-        antialias: false,
-        depth: false,
-        stencil: false,
-        premultipliedAlpha: false,
-        preserveDrawingBuffer: false
-      });
-
-      if (!gl) {
-        stage.innerHTML = "<div style='color:white;text-align:center'>WebGL2 is required.</div>";
-        return;
-      }
-
-      function fitCanvasToStage() {
-        const w = Math.round(stage.clientWidth);
-        const h = Math.round(stage.clientHeight);
-
-        if (canvas.width !== w || canvas.height !== h) {
-          canvas.width = w;
-          canvas.height = h;
-        }
-      }
-
-      fitCanvasToStage();
-      window.addEventListener("resize", fitCanvasToStage);
-
-      const VS = `#version 300 es
-        const vec2 P[3] = vec2[3](
-          vec2(-1.0, -1.0),
-          vec2( 3.0, -1.0),
-          vec2(-1.0,  3.0)
-        );
-
-        void main() {
-          gl_Position = vec4(P[gl_VertexID], 0.0, 1.0);
-        }
-      `;
-
-      const SOURCE_FS = `#version 300 es
-        precision highp float;
-        precision highp int;
-
-        uniform int uHeight;
-        out vec4 outColor;
-
-        void main() {
-          int yFromBottom = int(gl_FragCoord.y);
-
-          outColor = yFromBottom < uHeight
-            ? vec4(1.0, 1.0, 1.0, 1.0)
-            : vec4(0.0, 0.0, 0.0, 1.0);
-        }
-      `;
-
-      const RASTER_FS = `#version 300 es
-        precision highp float;
-        precision highp int;
-        precision highp sampler2D;
-
-        uniform sampler2D uSource;
-        uniform ivec2 uViewportOrigin;
-
-        out vec4 outColor;
-
-        void main() {
-          ivec2 p = ivec2(gl_FragCoord.xy) - uViewportOrigin;
-          outColor = texelFetch(uSource, p, 0);
-        }
-      `;
-
-      const HILBERT_FS = `#version 300 es
-        precision highp float;
-        precision highp int;
-        precision highp sampler2D;
-        precision highp usampler2D;
-
-        uniform sampler2D uSource;
-        uniform usampler2D uHilbertMap;
-        uniform ivec2 uViewportOrigin;
-
-        out vec4 outColor;
-
-        void main() {
-          ivec2 p = ivec2(gl_FragCoord.xy) - uViewportOrigin;
-
-          highp uvec4 m = texelFetch(uHilbertMap, p, 0);
-
-          outColor = texelFetch(
-            uSource,
-            ivec2(int(m.r), int(m.g)),
-            0
-          );
-        }
-      `;
-
-      function compileShader(type, source) {
-        const shader = gl.createShader(type);
-        gl.shaderSource(shader, source);
-        gl.compileShader(shader);
-
-        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-          throw new Error(gl.getShaderInfoLog(shader));
-        }
-
-        return shader;
-      }
-
-      function createProgram(vsSource, fsSource) {
-        const program = gl.createProgram();
-        gl.attachShader(program, compileShader(gl.VERTEX_SHADER, vsSource));
-        gl.attachShader(program, compileShader(gl.FRAGMENT_SHADER, fsSource));
-        gl.linkProgram(program);
-
-        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-          throw new Error(gl.getProgramInfoLog(program));
-        }
-
-        return program;
-      }
-
-      const sourceProgram = createProgram(VS, SOURCE_FS);
-      const rasterProgram = createProgram(VS, RASTER_FS);
-      const hilbertProgram = createProgram(VS, HILBERT_FS);
-
-      const sourceHeightLoc = gl.getUniformLocation(sourceProgram, "uHeight");
-
-      const rasterSourceLoc = gl.getUniformLocation(rasterProgram, "uSource");
-      const rasterOriginLoc = gl.getUniformLocation(rasterProgram, "uViewportOrigin");
-
-      const hilbertSourceLoc = gl.getUniformLocation(hilbertProgram, "uSource");
-      const hilbertMapLoc = gl.getUniformLocation(hilbertProgram, "uHilbertMap");
-      const hilbertOriginLoc = gl.getUniformLocation(hilbertProgram, "uViewportOrigin");
-
-      const vao = gl.createVertexArray();
-      gl.bindVertexArray(vao);
-
-      gl.disable(gl.DEPTH_TEST);
-      gl.disable(gl.CULL_FACE);
-      gl.disable(gl.BLEND);
-      gl.disable(gl.SCISSOR_TEST);
-
-      function setTextureParams() {
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      }
-
-      const sourceTex = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, sourceTex);
-      setTextureParams();
-      gl.texImage2D(
-        gl.TEXTURE_2D,
-        0,
-        gl.RGBA8,
-        N,
-        N,
-        0,
-        gl.RGBA,
-        gl.UNSIGNED_BYTE,
-        null
-      );
-
-      const sourceFbo = gl.createFramebuffer();
-      gl.bindFramebuffer(gl.FRAMEBUFFER, sourceFbo);
-      gl.framebufferTexture2D(
-        gl.FRAMEBUFFER,
-        gl.COLOR_ATTACHMENT0,
-        gl.TEXTURE_2D,
-        sourceTex,
-        0
-      );
-      gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
-
-      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
-        throw new Error("Source framebuffer is incomplete.");
-      }
-
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-
-      function hilbertD2XY(d) {
-        let x = 0;
-        let y = 0;
-        let t = d;
-
-        for (let s = 1; s < N; s <<= 1) {
-          const rx = (t >> 1) & 1;
-          const ry = (t ^ rx) & 1;
-
-          if (ry === 0) {
-            if (rx === 1) {
-              x = s - 1 - x;
-              y = s - 1 - y;
-            }
-
-            const tmp = x;
-            x = y;
-            y = tmp;
-          }
-
-          x += s * rx;
-          y += s * ry;
-          t >>= 2;
-        }
-
-        return [x, y];
-      }
-
-      function buildHilbertMapTextureData() {
-        const data = new Uint8Array(PIXELS * 4);
-
-        const topToD = new Uint32Array(PIXELS);
-        const dToTopX = new Uint8Array(PIXELS);
-        const dToTopYFromBottom = new Uint8Array(PIXELS);
-
-        const seen = new Uint8Array(PIXELS);
-
-        for (let d = 0; d < PIXELS; d++) {
-          const [hx, hy] = hilbertD2XY(d);
-
-          // Reflect X so the final raster suffix begins in visual bottom-left.
-          const topX = N - 1 - hx;
-          const topYFromBottom = hy;
-
-          const dst = topYFromBottom * N + topX;
-
-          if (seen[dst]) {
-            throw new Error("Hilbert mapping collision.");
-          }
-
-          seen[dst] = 1;
-          topToD[dst] = d;
-          dToTopX[d] = topX;
-          dToTopYFromBottom[d] = topYFromBottom;
-
-          const sourceX = d & 255;
-          const sourceYTop = d >> 8;
-          const sourceYFromBottom = N - 1 - sourceYTop;
-
-          const i = dst * 4;
-          data[i + 0] = sourceX;
-          data[i + 1] = sourceYFromBottom;
-          data[i + 2] = 0;
-          data[i + 3] = 255;
-        }
-
-        return { data, topToD, dToTopX, dToTopYFromBottom };
-      }
-
-      const builtMap = buildHilbertMapTextureData();
-
-      const hilbertMapData = builtMap.data;
-      const topToD = builtMap.topToD;
-      const dToTopX = builtMap.dToTopX;
-      const dToTopYFromBottom = builtMap.dToTopYFromBottom;
-
-      const hilbertMapTex = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, hilbertMapTex);
-      setTextureParams();
-      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-      gl.texImage2D(
-        gl.TEXTURE_2D,
-        0,
-        gl.RGBA8UI,
-        N,
-        N,
-        0,
-        gl.RGBA_INTEGER,
-        gl.UNSIGNED_BYTE,
-        hilbertMapData
-      );
-
-      gl.useProgram(rasterProgram);
-      gl.uniform1i(rasterSourceLoc, 0);
-
-      gl.useProgram(hilbertProgram);
-      gl.uniform1i(hilbertSourceLoc, 0);
-      gl.uniform1i(hilbertMapLoc, 1);
-
-      function viewportFor(slot) {
-        const x = Math.round(slot.offsetLeft);
-        const y = canvas.height - Math.round(slot.offsetTop) - N;
-        return { x, y };
-      }
-
-      function clamp(v, lo, hi) {
-        return Math.max(lo, Math.min(hi, v));
-      }
-
-      function setText(el, text) {
-        if (el.textContent !== text) {
-          el.textContent = text;
-        }
-      }
-
-      let currentHeight = Math.round(N / 2);
-      let manual = false;
-      let dragMode = null;
-
-      let hover = {
-        active: false,
-        box: null,
-        x: 0,
-        yTop: 0
-      };
-
-      const TAU = Math.PI * 2;
-      const PERIOD_MS = 4200;
-      let autoStart = performance.now();
-
-      function autoPhase(now) {
-        return ((now - autoStart) / PERIOD_MS) * TAU;
-      }
-
-      function autoHeight(now) {
-        const phase = autoPhase(now);
-        const wave = 0.5 + 0.5 * Math.sin(phase);
-        return Math.round(wave * N);
-      }
-
-      function setManualHeight(h) {
-        manual = true;
-        currentHeight = clamp(Math.round(h), 0, N);
-      }
-
-      function pointerToPixel(slot, e) {
-        const r = slot.getBoundingClientRect();
-
-        const x = clamp(
-          Math.floor(((e.clientX - r.left) / r.width) * N),
-          0,
-          N - 1
-        );
-
-        const yTop = clamp(
-          Math.floor(((e.clientY - r.top) / r.height) * N),
-          0,
-          N - 1
-        );
-
-        return { x, yTop };
-      }
-
-      function setHoverFromEvent(box, slot, e) {
-        const p = pointerToPixel(slot, e);
-        hover.active = true;
-        hover.box = box;
-        hover.x = p.x;
-        hover.yTop = p.yTop;
-      }
-
-      function setHeightFromBottomPointer(e) {
-        const r = bottomSlot.getBoundingClientRect();
-        const t = clamp((r.bottom - e.clientY) / r.height, 0, 1);
-        setManualHeight(t * N);
-      }
-
-      function setHeightFromTopPointer(e) {
-        const p = pointerToPixel(topSlot, e);
-
-        const yFromBottom = N - 1 - p.yTop;
-        const d = topToD[yFromBottom * N + p.x];
-
-        const sourceYTop = d >> 8;
-        const height = N - sourceYTop;
-
-        setManualHeight(height);
-      }
-
-      function beginDrag(mode, e) {
-        e.preventDefault();
-
-        dragMode = mode;
-
-        try {
-          e.currentTarget.setPointerCapture(e.pointerId);
-        } catch (_) {}
-
-        if (mode === "bottom") {
-          setHoverFromEvent("bottom", bottomSlot, e);
-          setHeightFromBottomPointer(e);
-        } else {
-          setHoverFromEvent("top", topSlot, e);
-          setHeightFromTopPointer(e);
-        }
-      }
-
-      bottomSlot.addEventListener("pointerdown", e => beginDrag("bottom", e));
-      topSlot.addEventListener("pointerdown", e => beginDrag("top", e));
-
-      bottomSlot.addEventListener("pointermove", e => {
-        if (!dragMode) setHoverFromEvent("bottom", bottomSlot, e);
-      });
-
-      topSlot.addEventListener("pointermove", e => {
-        if (!dragMode) setHoverFromEvent("top", topSlot, e);
-      });
-
-      bottomSlot.addEventListener("pointerleave", () => {
-        if (!dragMode) hover.active = false;
-      });
-
-      topSlot.addEventListener("pointerleave", () => {
-        if (!dragMode) hover.active = false;
-      });
-
-      window.addEventListener(
-        "pointermove",
-        e => {
-          if (!dragMode) return;
-
-          e.preventDefault();
-
-          if (dragMode === "bottom") {
-            setHoverFromEvent("bottom", bottomSlot, e);
-            setHeightFromBottomPointer(e);
-          } else {
-            setHoverFromEvent("top", topSlot, e);
-            setHeightFromTopPointer(e);
-          }
-        },
-        { passive: false }
-      );
-
-      window.addEventListener("pointerup", () => {
-        dragMode = null;
-      });
-
-      window.addEventListener("pointercancel", () => {
-        dragMode = null;
-      });
-
-      function resumeAuto(e) {
-        if (e) e.preventDefault();
-
-        const now = performance.now();
-        const a = clamp(currentHeight / N, 0, 1);
-
-        // Resume automatic sine motion from the current height.
-        const phase = Math.asin(2 * a - 1);
-        autoStart = now - (phase / TAU) * PERIOD_MS;
-
-        manual = false;
-      }
-
-      topSlot.addEventListener("dblclick", resumeAuto);
-      bottomSlot.addEventListener("dblclick", resumeAuto);
-
-      window.addEventListener("keydown", e => {
-        if (e.code === "Space" || (e.key && e.key.toLowerCase() === "a")) {
-          resumeAuto(e);
-        }
-      });
-
-      function showMarker(marker, x, yTop) {
-        marker.style.display = "block";
-        marker.style.left = (x + 0.5) + "px";
-        marker.style.top = (yTop + 0.5) + "px";
-      }
-
-      function hideMarkers() {
-        topMarker.style.display = "none";
-        bottomMarker.style.display = "none";
-      }
-
-      function selectedIsWhiteFromSourceYBottom(sourceYBottom) {
-        return sourceYBottom < currentHeight;
-      }
-
-      function updateMarkersAndPickHUD() {
-        if (!hover.active) {
-          hideMarkers();
-          setText(
-            hud.pick,
-            "Move over either 256×256 box to inspect one exact pixel mapping."
-          );
-          setText(hud.selectedColor, "—");
-          hud.swatch.style.background = "transparent";
-          return;
-        }
-
-        let pickText = "";
-        let isWhite = false;
-
-        if (hover.box === "bottom") {
-          const sourceX = hover.x;
-          const sourceYTop = hover.yTop;
-          const sourceYBottom = N - 1 - sourceYTop;
-          const d = sourceYTop * N + sourceX;
-
-          const topX = dToTopX[d];
-          const topYBottom = dToTopYFromBottom[d];
-          const topYTop = N - 1 - topYBottom;
-
-          const rawHx = N - 1 - topX;
-          const rawHy = topYBottom;
-
-          isWhite = selectedIsWhiteFromSourceYBottom(sourceYBottom);
-
-          showMarker(bottomMarker, sourceX, sourceYTop);
-          showMarker(topMarker, topX, topYTop);
-
-          pickText =
-`Selected box: Raster/source
-
-source x       = ${sourceX}
-source y_top   = ${sourceYTop}
-source y_bottom= 255 − ${sourceYTop} = ${sourceYBottom}
-
-d = y_top·256 + x
-  = ${sourceYTop}·256 + ${sourceX}
-  = ${d}
-
-H(d) raw       = (${rawHx}, ${rawHy})
-oriented top   = (${topX}, ${topYTop} from top)
-
-color = ${isWhite ? "WHITE" : "BLACK"}
-because y_bottom ${sourceYBottom} ${isWhite ? "<" : "≥"} h ${currentHeight}`;
-        } else {
-          const topX = hover.x;
-          const topYTop = hover.yTop;
-          const topYBottom = N - 1 - topYTop;
-
-          const d = topToD[topYBottom * N + topX];
-
-          const sourceX = d & 255;
-          const sourceYTop = d >> 8;
-          const sourceYBottom = N - 1 - sourceYTop;
-
-          const rawHx = N - 1 - topX;
-          const rawHy = topYBottom;
-
-          isWhite = selectedIsWhiteFromSourceYBottom(sourceYBottom);
-
-          showMarker(topMarker, topX, topYTop);
-          showMarker(bottomMarker, sourceX, sourceYTop);
-
-          pickText =
-`Selected box: Hilbert display
-
-top x          = ${topX}
-top y_top      = ${topYTop}
-top y_bottom   = 255 − ${topYTop} = ${topYBottom}
-
-raw Hilbert xy = (${rawHx}, ${rawHy})
-d = H⁻¹(raw xy)
-  = ${d}
-
-source x       = d mod 256 = ${sourceX}
-source y_top   = floor(d/256) = ${sourceYTop}
-source y_bottom= 255 − ${sourceYTop} = ${sourceYBottom}
-
-color = ${isWhite ? "WHITE" : "BLACK"}
-because y_bottom ${sourceYBottom} ${isWhite ? "<" : "≥"} h ${currentHeight}`;
-        }
-
-        setText(hud.pick, pickText);
-        setText(hud.selectedColor, isWhite ? "WHITE" : "BLACK");
-        hud.swatch.style.background = isWhite ? "#fff" : "#000";
-      }
-
-      function updateHUD(now) {
-        const percent = (currentHeight / N) * 100;
-        const whitePixels = currentHeight * N;
-
-        let modeText = "Auto sine";
-        if (dragMode === "bottom") modeText = "Manual: dragging Raster";
-        else if (dragMode === "top") modeText = "Manual: scrubbing Hilbert";
-        else if (manual) modeText = "Manual paused";
-
-        setText(hud.mode, modeText);
-        setText(
-          hud.height,
-          `${currentHeight} / ${N} px (${percent.toFixed(1)}%)`
-        );
-        setText(
-          hud.white,
-          `${currentHeight} · 256 = ${whitePixels} px`
-        );
-
-        const barWidth = percent.toFixed(2) + "%";
-        if (hud.bar.style.width !== barWidth) {
-          hud.bar.style.width = barWidth;
-        }
-
-        if (manual) {
-          setText(
-            hud.anim,
-`Manual control:
-
-h = round(clamp(pointer, 0, 256))
-  = ${currentHeight} px`
-          );
-        } else {
-          const phase = ((autoPhase(now) % TAU) + TAU) % TAU;
-          const sinValue = Math.sin(phase);
-
-          setText(
-            hud.anim,
-`Automatic sine wave:
-
-h(t) = round(128 + 128·sin(θ))
-
-θ = 2π·(t − t₀) / 4200ms
-θ = ${phase.toFixed(3)} rad
-sin(θ) = ${sinValue.toFixed(3)}
-
-h(t) = ${currentHeight} px`
-          );
-        }
-
-        updateMarkersAndPickHUD();
-      }
-
-      function frame(now) {
-        fitCanvasToStage();
-
-        if (!manual) {
-          currentHeight = autoHeight(now);
-        }
-
-        const blockHeight = currentHeight;
-
-        // 1. Render exact 256×256 raster source into a texture.
-        gl.bindFramebuffer(gl.FRAMEBUFFER, sourceFbo);
-        gl.viewport(0, 0, N, N);
-        gl.useProgram(sourceProgram);
-        gl.uniform1i(sourceHeightLoc, blockHeight);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
-
-        // 2. Draw both visible views from that same source texture.
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-        gl.viewport(0, 0, canvas.width, canvas.height);
-        gl.clearColor(0, 0, 0, 0);
-        gl.clear(gl.COLOR_BUFFER_BIT);
-
-        gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, sourceTex);
-
-        // Bottom: original raster order.
-        const bottomVp = viewportFor(bottomSlot);
-        gl.viewport(bottomVp.x, bottomVp.y, N, N);
-        gl.useProgram(rasterProgram);
-        gl.uniform2i(rasterOriginLoc, bottomVp.x, bottomVp.y);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
-
-        // Top: same pixels reordered through the Hilbert lookup texture.
-        const topVp = viewportFor(topSlot);
-
-        gl.activeTexture(gl.TEXTURE1);
-        gl.bindTexture(gl.TEXTURE_2D, hilbertMapTex);
-
-        gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, sourceTex);
-
-        gl.viewport(topVp.x, topVp.y, N, N);
-        gl.useProgram(hilbertProgram);
-        gl.uniform2i(hilbertOriginLoc, topVp.x, topVp.y);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
-
-        // HUD updates are DOM-only and do not affect the pixel pipeline.
-        updateHUD(now);
-
-        requestAnimationFrame(frame);
-      }
-
-      requestAnimationFrame(frame);
-    })();
-  </script>
 </body>
 </html>

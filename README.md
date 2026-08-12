@@ -1,53 +1,155 @@
-# Interactive Hilbert Curve Visualization
+# Interactive Hilbert Curve Explorer
 
-A hardware-accelerated interactive visualization demonstrating the bijective mapping between a 1D sequence (raster order) and a 2D space-filling Hilbert curve.
+A dependency-free WebGL2 visualization of the exact discrete correspondence between a one-dimensional raster sequence and a two-dimensional Hilbert ordering.
 
-## 🔗 Live Demo
-[View the interactive visualization](https://YIN-Renlong.github.io/interactive-hilbert/)
+## Live demo
 
-## 🧮 Mathematical Foundations
+[Open the interactive visualization](https://yin-renlong.github.io/interactive-hilbert/)
 
-The core of this project relies on a space-filling curve formulated by David Hilbert in 1891. It provides a continuous fractal mapping that preserves local spatial locality.
+## What the project demonstrates
 
-Given a 2D grid of size $N \times N$ where $N = 2^k$ (in this project, $N = 256, k = 8$), the total number of pixels is $N^2 = 65,536$.
+The visualization contains a `256 × 256` grid:
 
-**Forward Mapping:** 
-The function $H$ maps a 1D index $d$ to a 2D coordinate $(x, y)$:
-```math
-H: [0, N^2 - 1] \rightarrow [0, N - 1] \times [0, N - 1]
-```
-```math
-H(d) = (x, y)
-```
+    N = 256 = 2⁸
+    N² = 65,536 pixels
 
-**Inverse Mapping:**
-The visualization also computes the inverse function in real-time based on pointer coordinates, determining the original 1D index from a 2D position:
-```math
-H^{-1}(x, y) = d
-```
+The same source pixels are displayed in two ways:
 
-**Phase Synchronization:**
-During autonomous animation, the height $h$ of the raster block is governed by a sinusoidal function of time $t$:
-```math
-h(t) = \lfloor 128 + 128 \cdot \sin\left(\frac{2\pi(t - t_0)}{T}\right) \rfloor
-```
-When transitioning from manual manipulation back to autonomous animation, the phase $t_0$ is recalculated using the arcsine of the current normalized height. This ensures $\mathcal{C}^0$ continuity (no positional jumping) upon resumption.
+1. In ordinary raster order.
+2. Reordered according to a finite Hilbert mapping.
 
-## ⚙️ Technical Architecture
+Hovering either display reveals the exact forward or inverse correspondence between one raster index and one Hilbert position.
 
-This project is built using raw WebGL2, bypassing the standard HTML5 Canvas 2D API to ensure strict 60 FPS performance and zero CPU-to-GPU data transfer during the render loop.
+## Mathematical scope
 
-- **Texture Lookup Table (LUT):** GPUs are inefficient at executing recursive fractal loops per-pixel. To resolve this, the $H(d)$ mapping is pre-calculated once on the CPU during initialization. The resulting coordinates are packed into an `RGBA8UI` (unsigned integer) 2D texture. The fragment shader utilizes `texelFetch` to execute $O(1)$ coordinate routing entirely in VRAM.
-- **Framebuffer Objects (FBO):** The base geometry (the rising raster block) is rendered into an off-screen FBO. The Hilbert viewport then samples this FBO via the LUT, guaranteeing that both viewports display mathematically identical source data without redundant calculations.
-- **Single Viewport Multiplexing:** Instead of instantiating multiple WebGL contexts (which incurs severe browser overhead), a single full-screen WebGL canvas is utilized. `gl.viewport` and `gl.scissor` boundaries are updated dynamically based on the bounding boxes of invisible DOM placeholder elements.
-- **DOM Diffing:** The Heads-Up Display (HUD) updates at 60Hz during interaction. To prevent layout thrashing, text updates are gated behind a conditional strict-equality check against `element.textContent`, mimicking the behavior of a virtual DOM.
+For the finite grid, define:
 
-## 🛠️ Usage
+    D = {0, 1, …, N² − 1}
+    G = {0, 1, …, N − 1}²
 
-No build step or dependencies are required.
-- **Autonomous Mode:** Press `Spacebar` or double-click the canvas to resume the procedural sine-wave animation.
-- **Manual Mode:** Click and drag vertically on the Raster viewport to adjust the boundary constraint. Hover or scrub over the Hilbert viewport to trigger the $H^{-1}$ inverse mapping inspector.
+The discrete mapping used by this program is:
 
-## 📜 Acknowledgements
+    H_N : D → G
 
-- Foundational knowledge, shader architecture techniques, and rendering paradigms inspired by the work of **Inigo Quilez**.
+For this finite grid, `H_N` is bijective: every raster index corresponds to exactly one grid coordinate, and every grid coordinate corresponds to exactly one raster index.
+
+This finite bijection should not be confused with the continuous Hilbert space-filling curve obtained as a mathematical limit. The continuous curve is a different object and is not a bijection between an interval and a square.
+
+## Raster indexing
+
+For a raster index `d`:
+
+    x = d mod N
+    y_top = floor(d / N)
+    y_bottom = N − 1 − y_top
+
+A source pixel is white when:
+
+    y_bottom < h
+
+where `h` is the current block height between `0` and `256`.
+
+## Display orientation
+
+The program applies a horizontal reflection to the standard discrete Hilbert orientation:
+
+    x_display = N − 1 − H_x(d)
+    y_display_from_bottom = H_y(d)
+
+The reflection affects only the visual orientation. It does not change the bijective relationship.
+
+## Automatic animation
+
+The block height is animated with:
+
+    h(t) = round(128 · (1 + sin(2π(t − t₀) / T)))
+
+where:
+
+    T = 4200 ms
+
+When automatic animation resumes after manual interaction, the program selects the inverse-sine branch that matches the previous direction. This prevents a visible position jump and avoids unexpectedly reversing the motion.
+
+## Rendering architecture
+
+### Hilbert lookup texture
+
+The discrete Hilbert mapping is calculated once on the CPU during initialization.
+
+The raster source coordinates are stored in an unsigned-integer `RGBA8UI` lookup texture. The Hilbert fragment shader retrieves the source coordinate with `texelFetch`, giving constant-time lookup for every displayed pixel.
+
+### Shared framebuffer source
+
+The white-and-black raster source is rendered into an off-screen framebuffer.
+
+Both visible displays sample that same source texture:
+
+- the Raster display reads it directly;
+- the Hilbert display reads it through the lookup texture.
+
+This guarantees that both views represent the same source data.
+
+### One WebGL2 context
+
+The page uses one WebGL2 canvas rather than creating separate contexts for the two displays.
+
+`gl.viewport` positions the WebGL output underneath the corresponding DOM interaction areas.
+
+### HUD updates
+
+The Math HUD uses conditional text updates. DOM text is changed only when its displayed value differs from the previous value, reducing unnecessary layout work.
+
+The animation targets the browser refresh cycle through `requestAnimationFrame`. It does not claim a universally fixed frame rate because actual performance depends on the browser, device, display, and current workload.
+
+## Controls
+
+| Input | Action |
+|---|---|
+| Drag vertically over the Raster display | Set the block height |
+| Drag over the Hilbert display | Select a Hilbert position and set the corresponding Raster threshold |
+| Hover either display | Inspect one exact pixel mapping |
+| Double-click either display | Resume automatic animation |
+| `Space` | Pause or resume automatic animation |
+| `A` | Resume automatic animation |
+| Arrow keys on the focused Raster display | Adjust height by one pixel |
+| Page Up or Page Down on the focused Raster display | Adjust height by sixteen pixels |
+| Home or End on the focused Raster display | Set the minimum or maximum height |
+
+If the operating system requests reduced motion, the visualization initially opens in manual paused mode. Automatic movement can still be started explicitly.
+
+## Project structure
+
+    interactive-hilbert/
+    ├── index.html
+    ├── README.md
+    ├── .gitignore
+    ├── .nojekyll
+    └── assets/
+        ├── css/
+        │   └── styles.css
+        └── js/
+            └── main.js
+
+## Local preview
+
+No build step or package installation is required.
+
+Run:
+
+    cd /path/to/interactive-hilbert
+    python3 -m http.server 8000
+
+Then open:
+
+    http://localhost:8000
+
+## Browser requirements
+
+A current browser with WebGL2 support is required.
+
+The interface supports mouse, touch, and keyboard input.
+
+## Acknowledgements
+
+- David Hilbert’s 1891 construction provides the mathematical foundation.
+- Shader and rendering practices were informed by the educational work of Inigo Quilez.
